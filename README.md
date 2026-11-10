@@ -45,6 +45,7 @@ backend/src/db.ts           스키마 생성·마이그레이션 + 데모 사용
 backend/src/listing.ts      목록 검색·정렬 쿼리
 backend/src/user.ts         X-User-Id 데모 사용자 확인
 backend/src/routes/saved.ts 장바구니 API
+backend/src/routes/prep.ts  지원 준비 API (상태·메모·면접 Q&A)
 backend/src/seed.ts         시연용 샘플 데이터 (npm run seed)
 backend/src/routes/jobs.ts  공고 API + 입력 검증
 backend/test/               API 테스트
@@ -55,6 +56,15 @@ frontend/src/pages/         탐색·상세·관리·등록/수정·404
 frontend/src/components/    공통 UI, 공고 카드, 등록·수정 공용 폼
 frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 ```
+
+## 지원 준비 (공고 상세 하단)
+장바구니에 저장한 공고에서만 사용할 수 있습니다. 저장하지 않은 공고에는 ‘저장하고 지원 준비 시작’ 버튼이 보입니다.
+- **지원 상태**: 지원 예정 / 지원 완료 / 서류 합격 / 면접 / 최종 합격 / 불합격. 처음 저장하면 ‘지원 예정’.
+  장바구니 카드에서도 바꿀 수 있고, 장바구니의 ‘전체·상태별’ 필터는 검색·정렬과 함께 적용됩니다.
+- **준비 메모**: 자기소개서 메모·포트폴리오 메모(각 최대 10,000자). 자동 저장되지 않으며 ‘메모 저장’을 눌러야 저장됩니다. 비운 채 저장하면 지워집니다.
+- **면접 Q&A**: 질문(필수, 500자) + 답변(선택, 10,000자). 최신 등록순, 등록·수정·삭제 가능.
+- 저장하지 않은 메모·Q&A 입력이 있으면 화면 이동·사용자 전환·저장 취소 전에 확인창이 뜹니다. 새로고침·탭 닫기는 브라우저 기본 경고.
+- 저장 취소해도 상태·메모·Q&A는 지워지지 않고, 다시 저장하면 복원됩니다. 공고 자체를 삭제하면 함께 삭제됩니다.
 
 ## 데모 사용자 (실제 로그인 아님)
 헤더 오른쪽 ‘시연용 · 데모 사용자’ 선택으로 사용자를 바꿉니다. 선택값은 브라우저 localStorage에 저장되고,
@@ -69,9 +79,14 @@ frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 | POST | /api/jobs | 공고 등록 (마감일 비우면 상시채용) |
 | PUT | /api/jobs/:id | 공고 수정 |
 | DELETE | /api/jobs/:id | 공고 삭제 — 장바구니·메모·면접 Q&A 기록도 한 트랜잭션으로 삭제 |
-| GET | /api/saved?sort=&q= | 현재 사용자의 장바구니 (`X-User-Id` 필수) |
+| GET | /api/saved?sort=&q=&status= | 현재 사용자의 장바구니 + 상태별 개수 (`X-User-Id` 필수, status: ALL·PLANNED·APPLIED·DOC_PASSED·INTERVIEW·OFFER·REJECTED) |
 | PUT | /api/saved/:jobId | 장바구니 저장 (반복 요청해도 동일) |
 | DELETE | /api/saved/:jobId | 저장 취소 — 장바구니 관계만 해제, 지원 상태·메모는 보존 (재저장 시 복원) |
+| GET | /api/prep/:jobId | 지원 준비 조회 (상태·메모·Q&A) |
+| PUT | /api/prep/:jobId/status | 지원 상태 변경 `{ status }` |
+| PUT | /api/prep/:jobId/memo | 메모 저장 `{ cover_letter_memo, portfolio_memo }` (빈 문자열 = 지우기) |
+| POST | /api/prep/:jobId/qas | 면접 Q&A 등록 `{ question, answer }` |
+| PUT / DELETE | /api/prep/:jobId/qas/:qaId | 면접 Q&A 수정·삭제 |
 | GET | /api/users | 데모 사용자 목록 |
 | GET | /api/health | 상태 확인 |
 
@@ -82,6 +97,10 @@ frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 - 날짜 판정은 Asia/Seoul 기준. 허용하지 않은 정렬값은 400.
 
 `X-User-Id` 오류: 없음·형식 오류 400, 없는 사용자 404(`USER_NOT_FOUND`).
+
+지원 준비 API 규칙: 사용자는 `X-User-Id`(서버 검증)로만 정하고 요청 본문의 user_id는 무시합니다.
+없는 공고 404(`JOB_NOT_FOUND`), 저장하지 않은(또는 저장 취소한) 공고 409(`NOT_SAVED`),
+없거나 다른 사용자의 Q&A 404(`QA_NOT_FOUND`), 입력 오류 400(`VALIDATION`, 필드별 `errors`).
 
 필수: 기업명·공고명·직무·게시일. 원문 URL은 http/https만, 마감일은 게시일 이후.
 
@@ -97,8 +116,7 @@ frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 - [x] 초기 설정, 공고 등록 → DB 저장 → 목록 조회, 정렬 3종 쿼리
 - [x] 공통 헤더·메뉴, 공고 탐색·상세, 공고 관리(등록·수정·삭제)
 - [x] 데모 사용자 전환, 장바구니 저장/취소, 요건 펼치기, 검색·정렬, 샘플 데이터(seed)
-- [ ] 지원 상태 관리
-- [ ] 준비 메모, 면접 Q&A
+- [x] 지원 상태 관리, 준비 메모, 면접 Q&A
 - [ ] 대시보드
 
 ## 공개 배포 전 필요 (현재 범위 밖)

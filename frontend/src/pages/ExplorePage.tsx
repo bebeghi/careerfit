@@ -5,14 +5,16 @@ import { JobCard, SavedCard } from '../components/JobCard';
 import { DemoNotice, ListControls } from '../components/ListControls';
 import { useDemoUser } from '../lib/demoUser';
 import { useLoad } from '../lib/useLoad';
+import { STATUSES, STATUS_LABEL, type Status } from '../lib/status';
 
 /** 검색어·정렬 상태 + 현재 데모 사용자 기준 목록 조회 (사용자 전환 시 다시 조회) */
-function useJobList(fetcher: (sort: SortKey, q: string) => Promise<JobList>) {
+function useJobList(fetcher: (sort: SortKey, q: string, status: Status | 'ALL') => Promise<JobList>) {
   const { userId } = useDemoUser();
   const [sort, setSort] = useState<SortKey>('latest');
   const [q, setQ] = useState('');
-  const state = useLoad(() => fetcher(sort, q), [sort, q, userId]);
-  return { sort, setSort, q, setQ, ...state };
+  const [status, setStatus] = useState<Status | 'ALL'>('ALL');
+  const state = useLoad(() => fetcher(sort, q, status), [sort, q, status, userId]);
+  return { sort, setSort, q, setQ, status, setStatus, ...state };
 }
 
 function NoResult({ q, onClear }: { q: string; onClear: () => void }) {
@@ -25,7 +27,7 @@ function NoResult({ q, onClear }: { q: string; onClear: () => void }) {
 }
 
 export function ExplorePage() {
-  const { sort, setSort, q, setQ, data, setData, loading, error, reload, refresh } = useJobList(api.listJobs);
+  const { sort, setSort, q, setQ, data, setData, loading, error, reload, refresh } = useJobList((s, q) => api.listJobs(s, q));
 
   // 저장 성공: 해당 카드의 저장 상태·인원 수를 바로 반영하고, 정렬(인기순)까지 서버 기준으로 다시 맞춘다
   const onSaveChange = (r: SaveResult) => {
@@ -65,7 +67,8 @@ export function ExplorePage() {
 
 export function SavedPage() {
   const { users, userId } = useDemoUser();
-  const { sort, setSort, q, setQ, data, loading, error, reload, refresh } = useJobList(api.listSaved);
+  const { sort, setSort, q, setQ, status, setStatus, data, loading, error, reload, refresh } = useJobList(api.listSaved);
+  const counts = data?.status_counts;
   const name = users.find((u) => u.id === userId)?.name ?? '';
 
   return (
@@ -78,6 +81,14 @@ export function SavedPage() {
       </div>
       <DemoNotice />
       <ListControls sort={sort} q={q} onSort={setSort} onSearch={setQ} />
+      <div className="status-filter" role="group" aria-label="지원 상태 필터">
+        {(['ALL', ...STATUSES] as const).map((st) => (
+          <button key={st} className={`filter-chip ${status === st ? 'active' : ''}`} aria-pressed={status === st} onClick={() => setStatus(st)}>
+            {st === 'ALL' ? '전체' : STATUS_LABEL[st]}
+            {counts && <span className="chip-count">{st === 'ALL' ? data!.total : counts[st]}</span>}
+          </button>
+        ))}
+      </div>
 
       {loading && <Loading />}
       {!loading && error && <ErrorBox message={error} onRetry={reload} />}
@@ -87,11 +98,22 @@ export function SavedPage() {
           <a className="btn primary" href="#/jobs">공고 탐색으로 이동</a>
         </Empty>
       )}
-      {!loading && !error && data && data.total > 0 && data.items.length === 0 && <NoResult q={q} onClear={() => setQ('')} />}
+      {!loading && !error && data && data.total > 0 && data.items.length === 0 && (
+        q ? <NoResult q={q} onClear={() => setQ('')} /> : (
+          <Empty>
+            <p>‘{STATUS_LABEL[status as Status]}’ 상태인 공고가 없습니다.</p>
+            <button className="btn" onClick={() => setStatus('ALL')}>전체 보기</button>
+          </Empty>
+        )
+      )}
       {!loading && !error && !!data?.items.length && (
         <>
-          <p className="result-count">{q ? `검색 결과 ${data.items.length}건 / 저장 ${data.total}건` : `저장 ${data.total}건`}</p>
-          <ul className="saved-list">{data.items.map((j) => <SavedCard key={j.id} job={j} onSaveChange={() => refresh()} />)}</ul>
+          <p className="result-count">
+            {q || status !== 'ALL' ? `조건에 맞는 공고 ${data.items.length}건 / 저장 ${data.total}건` : `저장 ${data.total}건`}
+          </p>
+          <ul className="saved-list">
+            {data.items.map((j) => <SavedCard key={j.id} job={j} onSaveChange={() => refresh()} onStatusChange={() => refresh()} />)}
+          </ul>
         </>
       )}
     </>

@@ -3,6 +3,8 @@ import { lines, type Job, type SaveResult } from '../api';
 import { fmtDate } from '../lib/date';
 import { DDayBadge } from './common';
 import { SaveButton } from './SaveButton';
+import { StatusSelect } from './StatusSelect';
+import { STATUS_LABEL, statusClass } from '../lib/status';
 
 function CardHead({ job }: { job: Job }) {
   return (
@@ -58,7 +60,9 @@ export function JobCard({ job, onSaveChange }: { job: Job; onSaveChange: (r: Sav
 }
 
 /** 장바구니 카드: 요건 펼치기/접기 + 상세 이동 + 저장 취소 */
-export function SavedCard({ job, onSaveChange }: { job: Job; onSaveChange: (r: SaveResult) => void }) {
+export function SavedCard({ job, onSaveChange, onStatusChange }: {
+  job: Job; onSaveChange: (r: SaveResult) => void; onStatusChange: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const sections: [string, string][] = [
     ['자격요건', job.requirements],
@@ -70,9 +74,13 @@ export function SavedCard({ job, onSaveChange }: { job: Job; onSaveChange: (r: S
     <li className="card saved-card">
       <div className="job-top">
         <CardHead job={job} />
-        <div className="card-side"><DDayBadge deadline={job.deadline} /></div>
+        <div className="card-side">
+          <DDayBadge deadline={job.deadline} />
+          {job.status && <span className={statusClass(job.status)}>{STATUS_LABEL[job.status]}</span>}
+        </div>
       </div>
       <div className="saved-actions">
+        {job.status && <StatusSelect jobId={job.id} status={job.status} onChange={onStatusChange} />}
         <button type="button" className="btn small on-top" aria-expanded={open} aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}>
           {open ? '요건 접기 ▲' : '요건 펼치기 ▼'}

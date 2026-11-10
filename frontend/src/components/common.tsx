@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { dDay } from '../lib/date';
 import { setUserId, useDemoUser } from '../lib/demoUser';
+import { confirmDiscard } from '../lib/dirty';
 import { useToast } from '../lib/toast';
 import type { Route } from '../router';
 
@@ -26,7 +27,9 @@ export function Header({ route }: { route: Route }) {
           <label className="user-switch">
             <span className="demo-tag">시연용</span>
             <span className="user-label">데모 사용자</span>
-            <select value={userId ?? ''} onChange={(e) => setUserId(Number(e.target.value))} aria-label="데모 사용자 선택">
+            <select value={userId ?? ''} aria-label="데모 사용자 선택"
+              // 저장하지 않은 입력이 있으면 확인. 취소하면 선택값(제어 컴포넌트)과 입력 모두 그대로 유지
+              onChange={(e) => { if (confirmDiscard('사용자를 전환')) setUserId(Number(e.target.value)); }}>
               {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </label>

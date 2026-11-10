@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { confirmDiscard } from './lib/dirty';
 
 // 라이브러리 없이 해시(#/...) 라우팅. 정적 서버(Nginx)에서도 별도 설정 없이 동작한다.
 export type Route =
@@ -25,8 +26,16 @@ export function parseRoute(hash: string): Route {
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
+    let current = window.location.hash;
     const on = () => {
-      setRoute(parseRoute(window.location.hash));
+      if (window.location.hash === current) return;
+      // 저장하지 않은 입력이 있으면 이동 확인. 취소하면 주소를 되돌리고 화면(입력 포함)은 그대로 둔다
+      if (!confirmDiscard()) {
+        history.replaceState(null, '', current || window.location.pathname);
+        return;
+      }
+      current = window.location.hash;
+      setRoute(parseRoute(current));
       window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', on);
