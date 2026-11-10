@@ -7,11 +7,11 @@
 - Backend: Node.js + Express + TypeScript (4000)
 - Database: SQLite — Node 내장 `node:sqlite` (네이티브 빌드 없음), 파일 `backend/data/careerfit.db`
 
-## 실행 (macOS)
+## 실행
 ```bash
-node -v            # v22.13 이상 필요. 낮으면: nvm install 24 && nvm use 24
-npm install        # 저장소 루트에서 한 번
-npm run dev        # 백엔드 + 프론트 동시 실행
+node -v            # v22.13 이상 필요 (node:sqlite 사용). 낮으면: nvm install 24 && nvm use 24
+npm ci             # 저장소 루트에서 한 번 (package-lock.json 기준 설치)
+npm run dev        # 개발 실행: 백엔드(4000) + 프론트(5173) 동시 실행
 ```
 브라우저에서 http://localhost:5173 접속. 서버를 껐다 켜도 데이터는 DB 파일에 남습니다.
 처음부터 다시 하려면 서버를 끄고 `backend/data/` 폴더를 지우면 됩니다.
@@ -34,9 +34,26 @@ DB_FILE=/경로/test.db npm run seed    # 다른 DB에 추가
 - 인기순 시연은 이 샘플 저장 관계를 기반으로 하며, 화면에도 ‘샘플 공고·데모 사용자 기반 시연’ 안내가 표시됩니다.
 
 ```bash
-npm test           # 백엔드 API 테스트 (임시 DB 사용)
-npm run build      # 타입 체크 + 빌드
+npm test           # 백엔드 API 테스트 (임시·메모리 DB 사용, 실제 DB 변경 없음)
+npm run build      # 타입 체크 + 프로덕션 빌드 (backend/dist, frontend/dist)
 ```
+
+### 프로덕션 빌드로 실행
+```bash
+npm run build
+npm start          # 백엔드 backend/dist(4000) + 빌드된 화면 vite preview(4173)
+```
+브라우저에서 http://localhost:4173 접속. 화면 서버가 `/api` 요청을 백엔드로 전달합니다.
+
+| 환경변수 | 기본값 | 용도 |
+|---|---|---|
+| `PORT` | 4000 | 백엔드 포트 |
+| `DB_FILE` | `backend/data/careerfit.db` | SQLite 파일 경로 (seed·dev·start 공통) |
+| `API_URL` | `http://localhost:4000` | 프론트(dev·preview)가 `/api`를 전달할 백엔드 주소 |
+
+예) 다른 포트·임시 DB로 실행: `PORT=4100 API_URL=http://localhost:4100 DB_FILE=/tmp/test.db npm start`
+
+검증 기록: [docs/verification.md](docs/verification.md)
 
 ## 구조
 ```

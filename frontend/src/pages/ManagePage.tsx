@@ -17,7 +17,7 @@ export function ManagePage() {
       // 연관 기록 수를 먼저 확인해 확인창에 안내
       const { related } = await api.getJob(job.id);
       const extra = related.saved || related.qas
-        ? `\n\n이 공고에 연결된 기록도 함께 삭제됩니다.\n· 장바구니 저장(지원 상태·준비 메모 포함) ${related.saved}건\n· 면접 질문·답변 ${related.qas}건`
+        ? `\n\n이 공고에 연결된 사용자 기록도 함께 삭제됩니다.\n· 저장·지원 상태·준비 메모 기록 ${related.saved}건 (저장 취소 후 보존 중인 기록 포함)\n· 면접 질문·답변 ${related.qas}건`
         : '';
       if (!window.confirm(`'${job.company} - ${job.title}' 공고를 삭제할까요?${extra}\n\n삭제하면 되돌릴 수 없습니다.`)) return;
       await api.deleteJob(job.id);

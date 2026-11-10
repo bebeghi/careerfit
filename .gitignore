@@ -10,3 +10,4 @@ backend/data/
 *.db-shm
 *.db-wal
 .htpasswd
+*.tsbuildinfo
