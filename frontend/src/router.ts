@@ -1,22 +1,37 @@
 import { useEffect, useState } from 'react';
 import { confirmDiscard } from './lib/dirty';
+import { STATUSES, type Status } from './lib/status';
+import type { SortKey } from './api';
 
 // 라이브러리 없이 해시(#/...) 라우팅. 정적 서버(Nginx)에서도 별도 설정 없이 동작한다.
 export type Route =
   | { name: 'explore' }
   | { name: 'detail'; id: string }
-  | { name: 'saved' }
+  | { name: 'saved'; status: Status | 'ALL'; sort: SortKey }
+  | { name: 'dashboard' }
   | { name: 'manage' }
   | { name: 'new' }
   | { name: 'edit'; id: string }
   | { name: 'notfound' };
 
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#/, '') || '/';
+  const [path0, query = ''] = hash.replace(/^#/, '').split('?');
+  const path = path0 || '/';
   let m: RegExpMatchArray | null;
   if (path === '/' || path === '/jobs') return { name: 'explore' };
   if ((m = path.match(/^\/jobs\/([^/]+)$/))) return { name: 'detail', id: m[1] };
-  if (path === '/saved') return { name: 'saved' };
+  if (path === '/saved') {
+    // 대시보드에서 상태·정렬을 지정해 장바구니로 이동할 때 사용 (허용값 외에는 기본값)
+    const qs = new URLSearchParams(query);
+    const st = qs.get('status');
+    const so = qs.get('sort');
+    return {
+      name: 'saved',
+      status: st && (STATUSES as readonly string[]).includes(st) ? (st as Status) : 'ALL',
+      sort: so === 'popular' || so === 'deadline' ? so : 'latest',
+    };
+  }
+  if (path === '/dashboard') return { name: 'dashboard' };
   if (path === '/manage') return { name: 'manage' };
   if (path === '/manage/new') return { name: 'new' };
   if ((m = path.match(/^\/manage\/([^/]+)\/edit$/))) return { name: 'edit', id: m[1] };

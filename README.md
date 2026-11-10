@@ -18,7 +18,7 @@ npm run dev        # 백엔드 + 프론트 동시 실행
 다른 DB 파일을 쓰려면 `DB_FILE=/경로/test.db npm run dev`.
 
 화면 주소 (해시 라우팅)
-- `#/jobs` 공고 탐색(첫 화면) · `#/jobs/:id` 공고 상세 · `#/saved` 내 장바구니
+- `#/jobs` 공고 탐색(첫 화면) · `#/jobs/:id` 공고 상세 · `#/saved` 내 장바구니(`?status=`·`?sort=` 지정 가능) · `#/dashboard` 대시보드
 - `#/manage` 공고 관리 · `#/manage/new` 등록 · `#/manage/:id/edit` 수정
 
 ### 시연용 샘플 데이터
@@ -30,6 +30,7 @@ DB_FILE=/경로/test.db npm run seed    # 다른 DB에 추가
 - 여러 직군의 **가상 공고 12개**(기업명에 `(가상)`, 제목에 `[샘플]`, 원문 링크 없음)와 데모 사용자별 샘플 저장 관계를 추가합니다.
 - 날짜는 실행한 날의 한국 날짜 기준(마감 전·당일·상시·마감 공고 포함)입니다.
 - 다시 실행해도 중복으로 추가되지 않으며, 이미 있는 공고·저장 상태·메모·사용자가 등록한 공고는 바꾸지 않습니다.
+- 데모 사용자별로 지원 상태를 다양하게 넣어 대시보드를 바로 시연할 수 있습니다(새로 만드는 저장 관계에만 적용).
 - 인기순 시연은 이 샘플 저장 관계를 기반으로 하며, 화면에도 ‘샘플 공고·데모 사용자 기반 시연’ 안내가 표시됩니다.
 
 ```bash
@@ -46,6 +47,7 @@ backend/src/listing.ts      목록 검색·정렬 쿼리
 backend/src/user.ts         X-User-Id 데모 사용자 확인
 backend/src/routes/saved.ts 장바구니 API
 backend/src/routes/prep.ts  지원 준비 API (상태·메모·면접 Q&A)
+backend/src/routes/dashboard.ts 대시보드 집계 API
 backend/src/seed.ts         시연용 샘플 데이터 (npm run seed)
 backend/src/routes/jobs.ts  공고 API + 입력 검증
 backend/test/               API 테스트
@@ -56,6 +58,14 @@ frontend/src/pages/         탐색·상세·관리·등록/수정·404
 frontend/src/components/    공통 UI, 공고 카드, 등록·수정 공용 폼
 frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 ```
+
+## 대시보드 (`#/dashboard`)
+현재 데모 사용자의 **장바구니에 저장 중인 공고만** 서버에서 집계합니다(저장 취소한 공고 제외).
+- 저장한 공고: 저장 중인 공고 수 (= 지원 상태 6종 건수의 합)
+- 지원한 공고: 현재 상태가 ‘지원 예정’이 아닌 공고 수. **현재 상태 기준**이며 과거 지원 이력을 세지 않습니다.
+- 마감 임박: 마감일이 오늘 ~ 7일 뒤(양 끝 포함, Asia/Seoul)인 공고. 상시채용·이미 마감된 공고 제외.
+  목록은 최대 5개(마감일 가까운 순, 같으면 최근 등록 순)이고 더 있으면 장바구니 마감임박순으로 이동합니다.
+- 지원 상태 6종은 0건도 표시하며, 항목을 누르면 해당 상태 필터가 적용된 장바구니(`#/saved?status=APPLIED` 등)로 이동합니다.
 
 ## 지원 준비 (공고 상세 하단)
 장바구니에 저장한 공고에서만 사용할 수 있습니다. 저장하지 않은 공고에는 ‘저장하고 지원 준비 시작’ 버튼이 보입니다.
@@ -87,6 +97,7 @@ frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 | PUT | /api/prep/:jobId/memo | 메모 저장 `{ cover_letter_memo, portfolio_memo }` (빈 문자열 = 지우기) |
 | POST | /api/prep/:jobId/qas | 면접 Q&A 등록 `{ question, answer }` |
 | PUT / DELETE | /api/prep/:jobId/qas/:qaId | 면접 Q&A 수정·삭제 |
+| GET | /api/dashboard | 대시보드 집계 (`X-User-Id` 필수): saved_count, applied_count, deadline_soon_count, status_counts, deadline_soon(최대 5) |
 | GET | /api/users | 데모 사용자 목록 |
 | GET | /api/health | 상태 확인 |
 
@@ -117,7 +128,7 @@ frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 - [x] 공통 헤더·메뉴, 공고 탐색·상세, 공고 관리(등록·수정·삭제)
 - [x] 데모 사용자 전환, 장바구니 저장/취소, 요건 펼치기, 검색·정렬, 샘플 데이터(seed)
 - [x] 지원 상태 관리, 준비 메모, 면접 Q&A
-- [ ] 대시보드
+- [x] 대시보드, UI 정리
 
 ## 공개 배포 전 필요 (현재 범위 밖)
 데모 사용자는 로컬 시연용이며 누구나 다른 사용자로 전환할 수 있습니다. 인터넷에 공개하려면

@@ -44,7 +44,7 @@ export function ListControls({ sort, q, onSort, onSearch }: Props) {
 export function DemoNotice() {
   return (
     <p className="demo-notice">
-      샘플 공고·데모 사용자 기반 시연 화면입니다. ‘샘플’ 표시 공고와 ‘(가상)’ 기업은 실제 채용 공고가 아닙니다.
+      샘플 공고·데모 사용자 기반 시연 화면입니다. ‘샘플’ 공고는 실제 채용 공고가 아닙니다.
     </p>
   );
 }

@@ -25,6 +25,12 @@ export type JobList = { sort: SortKey; q: string; total: number; items: Job[]; s
 export type Qa = { id: number; question: string; answer: string; created_at: string; updated_at: string };
 export type Prep = { job_id: number; status: Status; cover_letter_memo: string; portfolio_memo: string; qas: Qa[] };
 export type Memo = { cover_letter_memo: string; portfolio_memo: string };
+export type Dashboard = {
+  today: string; deadline_soon_until: string;
+  saved_count: number; applied_count: number; deadline_soon_count: number;
+  status_counts: Record<Status, number>;
+  deadline_soon: { id: number; company: string; title: string; position: string; deadline: string; status: Status }[];
+};
 export type SaveResult = { job_id: number; saved: boolean; save_count: number };
 
 export type JobForm = Pick<Job, 'company' | 'title' | 'position' | 'url' | 'posted_at' | 'requirements' | 'preferred' | 'certifications'> & { deadline: string };
@@ -70,6 +76,7 @@ export const api = {
     request<{ id: number; deleted: { saved: number; qas: number } }>(`/api/jobs/${id}`, { method: 'DELETE' }),
   saveJob: (id: number) => request<SaveResult>(`/api/saved/${id}`, { method: 'PUT' }),
   unsaveJob: (id: number) => request<SaveResult>(`/api/saved/${id}`, { method: 'DELETE' }),
+  dashboard: () => request<Dashboard>('/api/dashboard'),
   getPrep: (jobId: number) => request<Prep>(prep(jobId)),
   setStatus: (jobId: number, status: Status) => request<{ job_id: number; status: Status }>(`${prep(jobId)}/status`, json('PUT', { status })),
   saveMemo: (jobId: number, memo: Memo) => request<Memo & { job_id: number }>(`${prep(jobId)}/memo`, json('PUT', memo)),

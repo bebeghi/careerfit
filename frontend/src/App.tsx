@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { ErrorBox, Header, Loading, Toaster } from './components/common';
 import { setOnInvalidUser, setUsers, useDemoUser } from './lib/demoUser';
+import { DashboardPage } from './pages/DashboardPage';
 import { ExplorePage, SavedPage } from './pages/ExplorePage';
 import { JobDetailPage } from './pages/JobDetailPage';
 import { JobEditPage, JobNewPage } from './pages/JobEditorPage';
@@ -13,7 +14,8 @@ function Page({ route }: { route: Route }) {
   switch (route.name) {
     case 'explore': return <ExplorePage />;
     case 'detail': return <JobDetailPage key={route.id} id={route.id} />;
-    case 'saved': return <SavedPage />;
+    case 'saved': return <SavedPage key={`${route.status}-${route.sort}`} initialStatus={route.status} initialSort={route.sort} />;
+    case 'dashboard': return <DashboardPage />;
     case 'manage': return <ManagePage />;
     case 'new': return <JobNewPage />;
     case 'edit': return <JobEditPage key={route.id} id={route.id} />;

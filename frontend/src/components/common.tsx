@@ -7,18 +7,20 @@ import type { Route } from '../router';
 
 export function Header({ route }: { route: Route }) {
   const { users, userId } = useDemoUser();
-  const section = route.name === 'saved' ? 'saved'
-    : route.name === 'manage' || route.name === 'new' || route.name === 'edit' ? 'manage' : 'explore';
+  const section = route.name === 'saved' ? 'saved' : route.name === 'dashboard' ? 'dashboard'
+    : route.name === 'manage' || route.name === 'new' || route.name === 'edit' ? 'manage'
+    : route.name === 'notfound' ? '' : 'explore';
   const nav: [string, string, string][] = [
     ['explore', '#/jobs', '공고 탐색'],
     ['saved', '#/saved', '내 장바구니'],
+    ['dashboard', '#/dashboard', '대시보드'],
     ['manage', '#/manage', '공고 관리'],
   ];
   return (
     <header className="header">
       <div className="header-inner">
         <a href="#/jobs" className="logo">커리어핏</a>
-        <nav className="nav">
+        <nav className="nav" aria-label="주 메뉴">
           {nav.map(([key, href, label]) => (
             <a key={key} href={href} className={section === key ? 'active' : ''} aria-current={section === key ? 'page' : undefined}>{label}</a>
           ))}
@@ -42,7 +44,7 @@ export function Header({ route }: { route: Route }) {
 export function Toaster() {
   const t = useToast();
   if (!t) return null;
-  return <div key={t.id} className={`toast alert ${t.tone}`} role="alert">{t.message}</div>;
+  return <div key={t.id} className={`toast alert ${t.tone}`} role={t.tone === 'error' ? 'alert' : 'status'}>{t.message}</div>;
 }
 
 export function DDayBadge({ deadline }: { deadline: string | null }) {
@@ -51,7 +53,7 @@ export function DDayBadge({ deadline }: { deadline: string | null }) {
 }
 
 export function Loading() {
-  return <p className="state">불러오는 중…</p>;
+  return <p className="state" role="status" aria-live="polite">불러오는 중…</p>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

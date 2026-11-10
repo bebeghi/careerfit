@@ -8,11 +8,14 @@ import { useLoad } from '../lib/useLoad';
 import { STATUSES, STATUS_LABEL, type Status } from '../lib/status';
 
 /** 검색어·정렬 상태 + 현재 데모 사용자 기준 목록 조회 (사용자 전환 시 다시 조회) */
-function useJobList(fetcher: (sort: SortKey, q: string, status: Status | 'ALL') => Promise<JobList>) {
+function useJobList(
+  fetcher: (sort: SortKey, q: string, status: Status | 'ALL') => Promise<JobList>,
+  initial: { sort?: SortKey; status?: Status | 'ALL' } = {},
+) {
   const { userId } = useDemoUser();
-  const [sort, setSort] = useState<SortKey>('latest');
+  const [sort, setSort] = useState<SortKey>(initial.sort ?? 'latest');
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<Status | 'ALL'>('ALL');
+  const [status, setStatus] = useState<Status | 'ALL'>(initial.status ?? 'ALL');
   const state = useLoad(() => fetcher(sort, q, status), [sort, q, status, userId]);
   return { sort, setSort, q, setQ, status, setStatus, ...state };
 }
@@ -65,9 +68,9 @@ export function ExplorePage() {
   );
 }
 
-export function SavedPage() {
+export function SavedPage({ initialStatus = 'ALL', initialSort = 'latest' }: { initialStatus?: Status | 'ALL'; initialSort?: SortKey }) {
   const { users, userId } = useDemoUser();
-  const { sort, setSort, q, setQ, status, setStatus, data, loading, error, reload, refresh } = useJobList(api.listSaved);
+  const { sort, setSort, q, setQ, status, setStatus, data, loading, error, reload, refresh } = useJobList(api.listSaved, { sort: initialSort, status: initialStatus });
   const counts = data?.status_counts;
   const name = users.find((u) => u.id === userId)?.name ?? '';
 
@@ -79,7 +82,6 @@ export function SavedPage() {
           <p className="desc">{name}님이 저장한 공고입니다. ‘요건 펼치기’로 자격요건·우대사항·자격증을 한눈에 확인하세요.</p>
         </div>
       </div>
-      <DemoNotice />
       <ListControls sort={sort} q={q} onSort={setSort} onSearch={setQ} />
       <div className="status-filter" role="group" aria-label="지원 상태 필터">
         {(['ALL', ...STATUSES] as const).map((st) => (
