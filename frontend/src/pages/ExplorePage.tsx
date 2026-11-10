@@ -1,48 +1,98 @@
 import { useState } from 'react';
-import { api, type SortKey } from '../api';
+import { api, type JobList, type SaveResult, type SortKey } from '../api';
 import { Empty, ErrorBox, Loading } from '../components/common';
-import { JobCard } from '../components/JobCard';
+import { JobCard, SavedCard } from '../components/JobCard';
+import { DemoNotice, ListControls } from '../components/ListControls';
+import { useDemoUser } from '../lib/demoUser';
 import { useLoad } from '../lib/useLoad';
 
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'latest', label: '최신순' },
-  { key: 'popular', label: '인기순' },
-  { key: 'deadline', label: '마감임박순' },
-];
+/** 검색어·정렬 상태 + 현재 데모 사용자 기준 목록 조회 (사용자 전환 시 다시 조회) */
+function useJobList(fetcher: (sort: SortKey, q: string) => Promise<JobList>) {
+  const { userId } = useDemoUser();
+  const [sort, setSort] = useState<SortKey>('latest');
+  const [q, setQ] = useState('');
+  const state = useLoad(() => fetcher(sort, q), [sort, q, userId]);
+  return { sort, setSort, q, setQ, ...state };
+}
+
+function NoResult({ q, onClear }: { q: string; onClear: () => void }) {
+  return (
+    <Empty>
+      <p>‘{q}’에 대한 검색 결과가 없습니다.</p>
+      <button className="btn" onClick={onClear}>검색 초기화</button>
+    </Empty>
+  );
+}
 
 export function ExplorePage() {
-  const [sort, setSort] = useState<SortKey>('latest');
-  const { data: jobs, loading, error, reload } = useLoad(() => api.listJobs(sort), [sort]);
+  const { sort, setSort, q, setQ, data, setData, loading, error, reload, refresh } = useJobList(api.listJobs);
+
+  // 저장 성공: 해당 카드의 저장 상태·인원 수를 바로 반영하고, 정렬(인기순)까지 서버 기준으로 다시 맞춘다
+  const onSaveChange = (r: SaveResult) => {
+    setData((d) => d && { ...d, items: d.items.map((j) => (j.id === r.job_id ? { ...j, saved: r.saved, save_count: r.save_count } : j)) });
+    refresh();
+  };
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>공고 탐색</h1>
-          <p className="desc">공고를 눌러 자격요건·우대사항·자격증 전체를 확인하세요.</p>
-        </div>
-        <div className="tabs" role="tablist" aria-label="정렬">
-          {SORTS.map((s) => (
-            <button key={s.key} role="tab" aria-selected={sort === s.key}
-              className={sort === s.key ? 'tab active' : 'tab'} onClick={() => setSort(s.key)}>
-              {s.label}
-            </button>
-          ))}
+          <p className="desc">공고를 눌러 상세 정보를 보고, 관심 공고는 장바구니에 저장하세요.</p>
         </div>
       </div>
-      {sort === 'popular' && <p className="hint">인기순: 공고를 장바구니에 저장한 사용자 수 기준</p>}
-      {sort === 'deadline' && <p className="hint">마감임박순: 마감일이 가까운 순, 상시채용은 뒤에 표시</p>}
+      <DemoNotice />
+      <ListControls sort={sort} q={q} onSort={setSort} onSearch={setQ} />
 
       {loading && <Loading />}
       {!loading && error && <ErrorBox message={error} onRetry={reload} />}
-      {!loading && !error && jobs?.length === 0 && (
+      {!loading && !error && data && data.total === 0 && (
         <Empty>
           <p>등록된 공고가 없습니다.</p>
           <a className="btn primary" href="#/manage/new">공고 등록하기</a>
         </Empty>
       )}
-      {!loading && !error && !!jobs?.length && (
-        <ul className="card-list">{jobs.map((j) => <JobCard key={j.id} job={j} />)}</ul>
+      {!loading && !error && data && data.total > 0 && data.items.length === 0 && <NoResult q={q} onClear={() => setQ('')} />}
+      {!loading && !error && !!data?.items.length && (
+        <>
+          <p className="result-count">{q ? `검색 결과 ${data.items.length}건 / 전체 ${data.total}건` : `전체 ${data.total}건`}</p>
+          <ul className="card-list">{data.items.map((j) => <JobCard key={j.id} job={j} onSaveChange={onSaveChange} />)}</ul>
+        </>
+      )}
+    </>
+  );
+}
+
+export function SavedPage() {
+  const { users, userId } = useDemoUser();
+  const { sort, setSort, q, setQ, data, loading, error, reload, refresh } = useJobList(api.listSaved);
+  const name = users.find((u) => u.id === userId)?.name ?? '';
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>내 장바구니</h1>
+          <p className="desc">{name}님이 저장한 공고입니다. ‘요건 펼치기’로 자격요건·우대사항·자격증을 한눈에 확인하세요.</p>
+        </div>
+      </div>
+      <DemoNotice />
+      <ListControls sort={sort} q={q} onSort={setSort} onSearch={setQ} />
+
+      {loading && <Loading />}
+      {!loading && error && <ErrorBox message={error} onRetry={reload} />}
+      {!loading && !error && data && data.total === 0 && (
+        <Empty>
+          <p>장바구니가 비어 있습니다. 공고 탐색에서 관심 공고를 저장해 보세요.</p>
+          <a className="btn primary" href="#/jobs">공고 탐색으로 이동</a>
+        </Empty>
+      )}
+      {!loading && !error && data && data.total > 0 && data.items.length === 0 && <NoResult q={q} onClear={() => setQ('')} />}
+      {!loading && !error && !!data?.items.length && (
+        <>
+          <p className="result-count">{q ? `검색 결과 ${data.items.length}건 / 저장 ${data.total}건` : `저장 ${data.total}건`}</p>
+          <ul className="saved-list">{data.items.map((j) => <SavedCard key={j.id} job={j} onSaveChange={() => refresh()} />)}</ul>
+        </>
       )}
     </>
   );

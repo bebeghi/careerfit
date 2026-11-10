@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 export type Route =
   | { name: 'explore' }
   | { name: 'detail'; id: string }
+  | { name: 'saved' }
   | { name: 'manage' }
   | { name: 'new' }
   | { name: 'edit'; id: string }
@@ -14,6 +15,7 @@ export function parseRoute(hash: string): Route {
   let m: RegExpMatchArray | null;
   if (path === '/' || path === '/jobs') return { name: 'explore' };
   if ((m = path.match(/^\/jobs\/([^/]+)$/))) return { name: 'detail', id: m[1] };
+  if (path === '/saved') return { name: 'saved' };
   if (path === '/manage') return { name: 'manage' };
   if (path === '/manage/new') return { name: 'new' };
   if ((m = path.match(/^\/manage\/([^/]+)\/edit$/))) return { name: 'edit', id: m[1] };

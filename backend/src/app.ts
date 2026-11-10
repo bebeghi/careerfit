@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { jobsRouter } from './routes/jobs.js';
+import { savedRouter } from './routes/saved.js';
 
 export function createApp(db: DatabaseSync) {
   const app = express();
@@ -17,6 +18,7 @@ export function createApp(db: DatabaseSync) {
   });
 
   app.use('/api/jobs', jobsRouter(db));
+  app.use('/api/saved', savedRouter(db));
 
   app.use('/api', (_req, res) => res.status(404).json({ message: '없는 API입니다.' }));
 

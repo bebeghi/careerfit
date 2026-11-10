@@ -1,10 +1,7 @@
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import { openDb } from './db.js';
+import { DEFAULT_DB_FILE, openDb } from './db.js';
 import { createApp } from './app.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const DB_FILE = process.env.DB_FILE ?? join(here, '..', 'data', 'careerfit.db');
+const DB_FILE = process.env.DB_FILE ?? DEFAULT_DB_FILE;
 const PORT = Number(process.env.PORT ?? 4000);
 
 const db = openDb(DB_FILE);

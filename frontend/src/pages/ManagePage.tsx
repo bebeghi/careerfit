@@ -6,7 +6,7 @@ import { useLoad } from '../lib/useLoad';
 import { takeFlash } from '../router';
 
 export function ManagePage() {
-  const { data: jobs, loading, error, reload } = useLoad(() => api.listJobs('latest'), []);
+  const { data: jobs, loading, error, reload } = useLoad(() => api.listJobs('latest').then((r) => r.items), []);
   const [notice, setNotice] = useState<{ msg: string; tone: 'success' | 'error' }>(() => ({ msg: takeFlash(), tone: 'success' }));
   const [busyId, setBusyId] = useState<number | null>(null);
 

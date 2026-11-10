@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
+import { JOB_COLUMNS, listJobs, parseListQuery, toJob } from '../listing.js';
+import { readUser } from '../user.js';
 
 export type JobInput = {
   company: string;
@@ -60,41 +62,30 @@ export function validateJob(body: unknown): { value?: JobInput; errors?: Record<
   return Object.keys(errors).length ? { errors } : { value: v };
 }
 
-// 정렬 키 → ORDER BY. 사용자 입력을 SQL에 직접 넣지 않도록 화이트리스트로만 매핑
-const ORDER_BY: Record<string, string> = {
-  latest: 'j.posted_at DESC, j.id DESC',
-  popular: 'save_count DESC, j.posted_at DESC, j.id DESC',
-  deadline: 'j.deadline IS NULL, j.deadline ASC, j.id DESC', // 상시채용(NULL)은 뒤로
-};
-
-const SELECT_JOBS = `
-  SELECT j.*, COUNT(s.user_id) AS save_count
-  FROM jobs j
-  LEFT JOIN saved_jobs s ON s.job_id = j.id
-  GROUP BY j.id
-`;
-
-const SELECT_ONE = `
-  SELECT j.*, (SELECT COUNT(*) FROM saved_jobs s WHERE s.job_id = j.id) AS save_count
-  FROM jobs j WHERE j.id = ?
-`;
+const SELECT_ONE = `SELECT ${JOB_COLUMNS} FROM jobs j WHERE j.id = :id`;
 
 /** 양의 정수 id만 허용. 그 외는 null → 404 */
-function parseId(raw: string): number | null {
+export function parseId(raw: string): number | null {
   return /^[1-9]\d{0,15}$/.test(raw) ? Number(raw) : null;
 }
 
 export function jobsRouter(db: DatabaseSync): Router {
   const r = Router();
 
-  // 목록 조회: GET /api/jobs?sort=latest|popular|deadline
+  // X-User-Id가 있으면 사용자별 저장 여부(saved)를 함께 돌려준다
+  r.use(readUser(db, false));
+
+  // 목록 조회: GET /api/jobs?sort=latest|popular|deadline&q=검색어
   r.get('/', (req, res) => {
-    const sort = typeof req.query.sort === 'string' && req.query.sort in ORDER_BY ? req.query.sort : 'latest';
-    const rows = db.prepare(`${SELECT_JOBS} ORDER BY ${ORDER_BY[sort]}`).all();
-    res.json({ sort, items: rows });
+    const { value, error } = parseListQuery(req.query);
+    if (!value) return res.status(400).json({ message: error });
+    res.json(listJobs(db, value, res.locals.userId, false));
   });
 
-  const findJob = (id: number) => db.prepare(`${SELECT_ONE}`).get(id);
+  const findJob = (id: number, uid: number | null = null) => {
+    const row = db.prepare(SELECT_ONE).get({ id, uid: uid ?? 0 });
+    return row ? toJob(row) : undefined;
+  };
   const related = (id: number) => {
     const saved = (db.prepare('SELECT COUNT(*) AS n FROM saved_jobs WHERE job_id = ?').get(id) as { n: number }).n;
     const qas = (db.prepare('SELECT COUNT(*) AS n FROM interview_qas WHERE job_id = ?').get(id) as { n: number }).n;
@@ -117,13 +108,13 @@ export function jobsRouter(db: DatabaseSync): Router {
         value.deadline, value.requirements, value.preferred, value.certifications,
       );
 
-    res.status(201).json(findJob(Number(result.lastInsertRowid)));
+    res.status(201).json(findJob(Number(result.lastInsertRowid), res.locals.userId));
   });
 
   // 단건 조회: GET /api/jobs/:id  (삭제 안내용 연관 기록 수 포함)
   r.get('/:id', (req, res) => {
     const id = parseId(req.params.id);
-    const job = id && findJob(id);
+    const job = id && findJob(id, res.locals.userId);
     if (!job) return res.status(404).json(NOT_FOUND);
     res.json({ ...job, related: related(id) });
   });
@@ -143,7 +134,7 @@ export function jobsRouter(db: DatabaseSync): Router {
       value.company, value.title, value.position, value.url, value.posted_at,
       value.deadline, value.requirements, value.preferred, value.certifications, id,
     );
-    res.json(findJob(id));
+    res.json(findJob(id, res.locals.userId));
   });
 
   // 삭제: DELETE /api/jobs/:id — 장바구니·메모·면접 Q&A 기록까지 한 트랜잭션으로 삭제

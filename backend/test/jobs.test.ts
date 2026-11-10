@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
+import { addDays, seoulToday } from '../src/date.js';
 
 function setup() {
   const db = openDb(':memory:');
@@ -58,10 +59,11 @@ test('필수값·형식 오류는 400과 필드별 메시지', async () => {
 
 test('정렬: 최신순 / 마감임박순(상시는 뒤) / 인기순(사용자별 저장 수)', async () => {
   const { db, app } = setup();
+  const t = seoulToday();
   const post = async (o: object) => (await request(app).post('/api/jobs').send({ ...base, ...o }).expect(201)).body.id;
-  const a = await post({ title: 'A', posted_at: '2026-11-01', deadline: '2026-12-20' });
-  const b = await post({ title: 'B', posted_at: '2026-11-05', deadline: '' });
-  const c = await post({ title: 'C', posted_at: '2026-11-03', deadline: '2026-11-15' });
+  const a = await post({ title: 'A', posted_at: addDays(t, -10), deadline: addDays(t, 30) });
+  const b = await post({ title: 'B', posted_at: addDays(t, -6), deadline: '' });
+  const c = await post({ title: 'C', posted_at: addDays(t, -8), deadline: addDays(t, 4) });
 
   const ids = async (sort: string) => (await request(app).get(`/api/jobs?sort=${sort}`)).body.items.map((j: any) => j.id);
   assert.deepEqual(await ids('latest'), [b, c, a]);
@@ -78,16 +80,16 @@ test('정렬: 최신순 / 마감임박순(상시는 뒤) / 인기순(사용자�
   assert.throws(() => save.run(1, a));
 });
 
-test('알 수 없는 정렬값은 최신순으로 처리', async () => {
+test('허용하지 않은 정렬값은 400', async () => {
   const { app } = setup();
-  const res = await request(app).get('/api/jobs?sort=DROP%20TABLE').expect(200);
-  assert.equal(res.body.sort, 'latest');
+  const res = await request(app).get('/api/jobs?sort=DROP%20TABLE').expect(400);
+  assert.ok(res.body.message);
 });
 
-test('데모 사용자 5명 생성', async () => {
+test('데모 사용자 3명 생성', async () => {
   const { app } = setup();
   const res = await request(app).get('/api/users').expect(200);
-  assert.equal(res.body.length, 5);
+  assert.equal(res.body.length, 3);
 });
 
 test('직무는 필수', async () => {
