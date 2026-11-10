@@ -5,3 +5,8 @@ backend/data/
 *.db-journal
 .DS_Store
 .env
+.env.*
+!.env.example
+*.db-shm
+*.db-wal
+.htpasswd
