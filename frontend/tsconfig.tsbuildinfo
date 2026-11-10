@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/router.ts","./src/components/JobCard.tsx","./src/components/JobForm.tsx","./src/components/common.tsx","./src/lib/date.ts","./src/lib/useLoad.ts","./src/lib/validate.ts","./src/pages/ExplorePage.tsx","./src/pages/JobDetailPage.tsx","./src/pages/JobEditorPage.tsx","./src/pages/ManagePage.tsx","./src/pages/NotFoundPage.tsx"],"version":"5.9.3"}

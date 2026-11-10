@@ -15,6 +15,11 @@ npm run dev        # 백엔드 + 프론트 동시 실행
 ```
 브라우저에서 http://localhost:5173 접속. 서버를 껐다 켜도 데이터는 DB 파일에 남습니다.
 처음부터 다시 하려면 서버를 끄고 `backend/data/` 폴더를 지우면 됩니다.
+다른 DB 파일을 쓰려면 `DB_FILE=/경로/test.db npm run dev`.
+
+화면 주소 (해시 라우팅)
+- `#/jobs` 공고 탐색(첫 화면) · `#/jobs/:id` 공고 상세
+- `#/manage` 공고 관리 · `#/manage/new` 등록 · `#/manage/:id/edit` 수정
 
 ```bash
 npm test           # 백엔드 API 테스트
@@ -28,15 +33,24 @@ backend/src/app.ts          Express 앱, /api/health, /api/users
 backend/src/db.ts           스키마 생성 + 데모 사용자
 backend/src/routes/jobs.ts  공고 API + 입력 검증
 backend/test/               API 테스트
-frontend/src/App.tsx        공고 등록 폼 + 목록/정렬
+frontend/src/App.tsx        헤더 + 화면 전환
+frontend/src/router.ts      해시 라우팅
 frontend/src/api.ts         API 호출
+frontend/src/pages/         탐색·상세·관리·등록/수정·404
+frontend/src/components/    공통 UI, 공고 카드, 등록·수정 공용 폼
+frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 ```
 
 ## API (현재 구현)
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | GET | /api/jobs?sort=latest\|popular\|deadline | 공고 목록 (최신=게시일, 인기=저장 사용자 수, 마감임박=마감일·상시는 뒤) |
+| GET | /api/jobs/:id | 공고 상세 (+ 연관 기록 수 `related`) · 없으면 404 |
 | POST | /api/jobs | 공고 등록 (마감일 비우면 상시채용) |
+| PUT | /api/jobs/:id | 공고 수정 |
+| DELETE | /api/jobs/:id | 공고 삭제 — 장바구니·메모·면접 Q&A 기록도 한 트랜잭션으로 삭제 |
+
+필수: 기업명·공고명·직무·게시일. 원문 URL은 http/https만, 마감일은 게시일 이후.
 | GET | /api/users | 데모 사용자 목록 |
 | GET | /api/health | 상태 확인 |
 
@@ -48,7 +62,7 @@ frontend/src/api.ts         API 호출
 
 ## 진행 상황
 - [x] 초기 설정, 공고 등록 → DB 저장 → 목록 조회, 정렬 3종 쿼리
-- [ ] 공고 상세·수정·삭제
+- [x] 공통 헤더·메뉴, 공고 탐색·상세, 공고 관리(등록·수정·삭제)
 - [ ] 장바구니 저장/취소 (데모 사용자 전환)
 - [ ] 지원 상태 관리
 - [ ] 준비 메모, 면접 Q&A

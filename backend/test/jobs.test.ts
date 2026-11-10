@@ -89,3 +89,59 @@ test('데모 사용자 5명 생성', async () => {
   const res = await request(app).get('/api/users').expect(200);
   assert.equal(res.body.length, 5);
 });
+
+test('직무는 필수', async () => {
+  const { app } = setup();
+  const res = await request(app).post('/api/jobs').send({ ...base, position: '  ' }).expect(400);
+  assert.ok(res.body.errors.position);
+});
+
+test('단건 조회·수정 (줄바꿈 보존, 상시채용 전환)', async () => {
+  const { app } = setup();
+  const id = (await request(app).post('/api/jobs').send(base).expect(201)).body.id;
+
+  const one = await request(app).get(`/api/jobs/${id}`).expect(200);
+  assert.equal(one.body.title, base.title);
+  assert.deepEqual(one.body.related, { saved: 0, qas: 0 });
+
+  const upd = await request(app)
+    .put(`/api/jobs/${id}`)
+    .send({ ...base, title: '수정된 공고', deadline: '', preferred: '첫째\n둘째\n셋째' })
+    .expect(200);
+  assert.equal(upd.body.title, '수정된 공고');
+  assert.equal(upd.body.deadline, null);
+  assert.equal(upd.body.preferred, '첫째\n둘째\n셋째');
+
+  // 수정도 같은 검증을 거친다
+  const bad = await request(app).put(`/api/jobs/${id}`).send({ ...base, url: 'ftp://x' }).expect(400);
+  assert.ok(bad.body.errors.url);
+});
+
+test('없는 공고·잘못된 id는 404', async () => {
+  const { app } = setup();
+  await request(app).get('/api/jobs/999').expect(404);
+  await request(app).get('/api/jobs/abc').expect(404);
+  await request(app).get('/api/jobs/0').expect(404);
+  await request(app).put('/api/jobs/999').send(base).expect(404);
+  await request(app).delete('/api/jobs/999').expect(404);
+});
+
+test('삭제 시 연관 기록(장바구니·면접 Q&A)도 함께 삭제', async () => {
+  const { db, app } = setup();
+  const id = (await request(app).post('/api/jobs').send(base).expect(201)).body.id;
+  const keep = (await request(app).post('/api/jobs').send({ ...base, title: '남는 공고' }).expect(201)).body.id;
+  db.prepare('INSERT INTO saved_jobs (user_id, job_id) VALUES (1, ?), (2, ?), (1, ?)').run(id, id, keep);
+  db.prepare("INSERT INTO interview_qas (user_id, job_id, question) VALUES (1, ?, '자기소개')").run(id);
+
+  const info = await request(app).get(`/api/jobs/${id}`).expect(200);
+  assert.deepEqual(info.body.related, { saved: 2, qas: 1 });
+
+  const del = await request(app).delete(`/api/jobs/${id}`).expect(200);
+  assert.deepEqual(del.body.deleted, { saved: 2, qas: 1 });
+  await request(app).get(`/api/jobs/${id}`).expect(404);
+
+  const left = db.prepare('SELECT COUNT(*) AS n FROM saved_jobs').get() as any;
+  assert.equal(left.n, 1); // 다른 공고의 저장 기록은 유지
+  const qas = db.prepare('SELECT COUNT(*) AS n FROM interview_qas').get() as any;
+  assert.equal(qas.n, 0);
+});

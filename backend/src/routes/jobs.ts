@@ -43,7 +43,8 @@ export function validateJob(body: unknown): { value?: JobInput; errors?: Record<
   else if (v.company.length > 100) errors.company = '기업명은 100자 이하입니다.';
   if (!v.title) errors.title = '공고명을 입력하세요.';
   else if (v.title.length > 200) errors.title = '공고명은 200자 이하입니다.';
-  if (v.position.length > 100) errors.position = '직무는 100자 이하입니다.';
+  if (!v.position) errors.position = '직무를 입력하세요.';
+  else if (v.position.length > 100) errors.position = '직무는 100자 이하입니다.';
   if (v.url && !/^https?:\/\/\S+$/i.test(v.url)) errors.url = 'http:// 또는 https:// 로 시작하는 주소를 입력하세요.';
   if (!v.posted_at) errors.posted_at = '게시일을 입력하세요.';
   else if (!isValidDate(v.posted_at)) errors.posted_at = '게시일 형식이 올바르지 않습니다. (YYYY-MM-DD)';
@@ -73,6 +74,16 @@ const SELECT_JOBS = `
   GROUP BY j.id
 `;
 
+const SELECT_ONE = `
+  SELECT j.*, (SELECT COUNT(*) FROM saved_jobs s WHERE s.job_id = j.id) AS save_count
+  FROM jobs j WHERE j.id = ?
+`;
+
+/** 양의 정수 id만 허용. 그 외는 null → 404 */
+function parseId(raw: string): number | null {
+  return /^[1-9]\d{0,15}$/.test(raw) ? Number(raw) : null;
+}
+
 export function jobsRouter(db: DatabaseSync): Router {
   const r = Router();
 
@@ -82,6 +93,14 @@ export function jobsRouter(db: DatabaseSync): Router {
     const rows = db.prepare(`${SELECT_JOBS} ORDER BY ${ORDER_BY[sort]}`).all();
     res.json({ sort, items: rows });
   });
+
+  const findJob = (id: number) => db.prepare(`${SELECT_ONE}`).get(id);
+  const related = (id: number) => {
+    const saved = (db.prepare('SELECT COUNT(*) AS n FROM saved_jobs WHERE job_id = ?').get(id) as { n: number }).n;
+    const qas = (db.prepare('SELECT COUNT(*) AS n FROM interview_qas WHERE job_id = ?').get(id) as { n: number }).n;
+    return { saved, qas };
+  };
+  const NOT_FOUND = { message: '공고를 찾을 수 없습니다.' };
 
   // 등록: POST /api/jobs
   r.post('/', (req, res) => {
@@ -98,8 +117,51 @@ export function jobsRouter(db: DatabaseSync): Router {
         value.deadline, value.requirements, value.preferred, value.certifications,
       );
 
-    const job = db.prepare(`SELECT j.*, 0 AS save_count FROM jobs j WHERE j.id = ?`).get(result.lastInsertRowid);
-    res.status(201).json(job);
+    res.status(201).json(findJob(Number(result.lastInsertRowid)));
+  });
+
+  // 단건 조회: GET /api/jobs/:id  (삭제 안내용 연관 기록 수 포함)
+  r.get('/:id', (req, res) => {
+    const id = parseId(req.params.id);
+    const job = id && findJob(id);
+    if (!job) return res.status(404).json(NOT_FOUND);
+    res.json({ ...job, related: related(id) });
+  });
+
+  // 수정: PUT /api/jobs/:id
+  r.put('/:id', (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id || !findJob(id)) return res.status(404).json(NOT_FOUND);
+    const { value, errors } = validateJob(req.body);
+    if (!value) return res.status(400).json({ message: '입력값을 확인하세요.', errors });
+
+    db.prepare(
+      `UPDATE jobs SET company = ?, title = ?, position = ?, url = ?, posted_at = ?, deadline = ?,
+         requirements = ?, preferred = ?, certifications = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(
+      value.company, value.title, value.position, value.url, value.posted_at,
+      value.deadline, value.requirements, value.preferred, value.certifications, id,
+    );
+    res.json(findJob(id));
+  });
+
+  // 삭제: DELETE /api/jobs/:id — 장바구니·메모·면접 Q&A 기록까지 한 트랜잭션으로 삭제
+  r.delete('/:id', (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id || !findJob(id)) return res.status(404).json(NOT_FOUND);
+    const deleted = related(id);
+    db.exec('BEGIN');
+    try {
+      db.prepare('DELETE FROM interview_qas WHERE job_id = ?').run(id);
+      db.prepare('DELETE FROM saved_jobs WHERE job_id = ?').run(id);
+      db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    res.json({ id, deleted });
   });
 
   return r;
