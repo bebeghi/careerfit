@@ -6,6 +6,7 @@
 - Frontend: React 19 + TypeScript + Vite (5173)
 - Backend: Node.js + Express + TypeScript (4000)
 - Database: SQLite — Node 내장 `node:sqlite` (네이티브 빌드 없음), 파일 `backend/data/careerfit.db`
+- 로컬 Docker: Docker Compose — Nginx(web) + Express(backend) + SQLite named volume ([Docker로 실행](#docker로-실행-로컬))
 
 ## 실행
 ```bash
@@ -54,6 +55,76 @@ npm start          # 백엔드 backend/dist(4000) + 빌드된 화면 vite previe
 예) 다른 포트·임시 DB로 실행: `PORT=4100 API_URL=http://localhost:4100 DB_FILE=/tmp/test.db npm start`
 
 검증 기록: [docs/verification.md](docs/verification.md)
+
+## Docker로 실행 (로컬)
+Nginx(화면 + `/api` 전달), Express(API), SQLite 볼륨으로 구성됩니다. Node를 설치하지 않아도 실행할 수 있습니다.
+
+준비물: 실행 중인 Docker 엔진과 Docker Compose v2(`docker compose` 명령). 예) Docker Desktop
+
+```bash
+# 저장소 루트에서
+docker compose -p careerfit -f compose.yaml up -d --build   # 빌드 + 실행
+```
+브라우저에서 http://127.0.0.1:8080 접속. backend가 healthy가 된 뒤 web이 시작하므로 처음에는 30초 정도 걸릴 수 있습니다.
+
+| 서비스 | 역할 | 포트 |
+|---|---|---|
+| `web` | React 빌드 결과 제공(Nginx 1.30), `/api` 요청을 backend로 전달(`/api` 접두사 유지) | `127.0.0.1:8080` → 80 (이 컴퓨터에서만 접속) |
+| `backend` | Express API(`node dist/index.js`, 비루트 `node` 사용자) | 4000 (호스트에 공개하지 않음) |
+| 볼륨 `careerfit_db-data` | SQLite DB `/data/careerfit.db`(+ WAL·SHM) | — |
+
+`-p careerfit`은 프로젝트 이름입니다. 오타가 나면 다른 이름의 컨테이너·볼륨이 새로 만들어지므로 명령을 복사해 쓰세요.
+
+### 상태·로그 확인
+```bash
+docker compose -p careerfit -f compose.yaml ps                      # backend·web 모두 (healthy)
+curl -fsS http://127.0.0.1:8080/api/health                          # {"ok":true}
+docker compose -p careerfit -f compose.yaml logs --tail 50 backend
+docker compose -p careerfit -f compose.yaml logs --tail 50 web
+```
+
+### 종료와 재실행
+```bash
+docker compose -p careerfit -f compose.yaml down     # 일반 종료: 컨테이너·네트워크만 제거
+docker compose -p careerfit -f compose.yaml up -d    # 다시 실행 (코드를 바꿨으면 --build 추가)
+```
+DB는 컨테이너가 아니라 named volume `careerfit_db-data`에 저장됩니다. 그래서 `down` 후 다시 실행하거나
+`--build --force-recreate`로 컨테이너를 새로 만들어도 공고·장바구니·지원 준비 기록이 유지됩니다.
+backend는 종료 신호(SIGTERM)를 받으면 진행 중 요청을 마치고 DB를 닫은 뒤 종료합니다.
+**`down -v`는 볼륨까지 지우므로 일반 종료에 쓰지 않습니다.**
+
+### 데이터
+- Docker는 로컬 개발 DB(`backend/data/careerfit.db`)를 쓰지 않고 빈 새 DB로 시작합니다. 이미지에도 DB를 넣지 않습니다.
+- 데모사용자1~3은 backend가 시작할 때 자동으로 만들어집니다. 공고는 0건으로 시작합니다.
+- 시연용 샘플 공고는 자동으로 넣지 않습니다. 필요하면 실행 중인 backend에서 한 번 실행합니다(다시 실행해도 중복 추가 없음).
+```bash
+docker compose -p careerfit -f compose.yaml exec backend node --disable-warning=ExperimentalWarning dist/seed-cli.js
+```
+  컨테이너 작업 폴더는 `/app/backend`이고, 대상 DB는 환경변수 `DB_FILE=/data/careerfit.db`입니다.
+
+### 8080이 이미 사용 중일 때
+```bash
+lsof -nP -iTCP:8080 -sTCP:LISTEN     # 사용 중인 프로세스 확인 (종료하지 말고 CareerFit 포트를 바꿉니다)
+```
+`compose.yaml`의 `web` → `ports`에서 앞쪽 호스트 포트만 바꿉니다. 예) `"127.0.0.1:8081:80"` → http://127.0.0.1:8081
+
+### DB 초기화 (의도적으로 데이터를 모두 지울 때만)
+공고·장바구니·지원 상태·메모·면접 Q&A가 **모두 삭제되며 되돌릴 수 없습니다.** 일반 종료와는 다른 작업입니다.
+```bash
+docker compose -p careerfit -f compose.yaml down
+docker volume ls --filter name=^careerfit_db-data$   # 지울 대상이 CareerFit 볼륨인지 확인
+docker volume rm careerfit_db-data
+docker compose -p careerfit -f compose.yaml up -d    # 빈 DB로 다시 시작
+```
+
+### Docker 관련 파일
+```
+compose.yaml            서비스(backend·web), 볼륨, 공개 포트
+backend/Dockerfile      백엔드 빌드 → 운영 의존성 + dist만 담은 실행 이미지
+docker/web.Dockerfile   프론트 빌드 → Nginx 이미지
+docker/nginx.conf       정적 파일·캐시, /api → backend:4000 전달
+.dockerignore           node_modules·빌드 산출물·DB·.env 제외
+```
 
 ## 구조
 ```
@@ -146,6 +217,7 @@ frontend/src/lib/           날짜(Asia/Seoul), 입력 검증, 로딩 상태
 - [x] 데모 사용자 전환, 장바구니 저장/취소, 요건 펼치기, 검색·정렬, 샘플 데이터(seed)
 - [x] 지원 상태 관리, 준비 메모, 면접 Q&A
 - [x] 대시보드, UI 정리
+- [x] Docker Compose 로컬 실행 (Nginx + Express + SQLite 볼륨)
 
 ## 공개 배포 전 필요 (현재 범위 밖)
 데모 사용자는 로컬 시연용이며 누구나 다른 사용자로 전환할 수 있습니다. 인터넷에 공개하려면

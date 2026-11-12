@@ -1,0 +1,33 @@
+# 의존성·빌드 산출물 (이미지 안에서 새로 설치·빌드)
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+
+# Git·로컬 도구
+.git
+.vscode
+.idea
+**/.DS_Store
+
+# 로그
+**/*.log
+**/npm-debug.log*
+
+# 실제 DB (WAL·SHM 포함) — 이미지에 넣지 않는다
+backend/data
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite
+**/*.sqlite3
+
+# 비밀 설정
+**/.env
+**/.env.*
+!**/.env.example
+**/.htpasswd
+
+# 이미지에 필요 없는 문서·테스트 결과
+docs
+coverage
